@@ -8,6 +8,7 @@ from core.bootstrap import migrate
 from core.db import transaction
 from core.passwords import encode_password
 from domain.seed import seed
+from scripts.seed_rechecks import install as install_rechecks
 
 
 def demo():
@@ -22,6 +23,7 @@ def demo():
                     (role, encode_password(password), role),
                 )
         seed(conn)
+        install_rechecks(conn)
         tables = conn.execute(
             "SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename"
         ).fetchall()

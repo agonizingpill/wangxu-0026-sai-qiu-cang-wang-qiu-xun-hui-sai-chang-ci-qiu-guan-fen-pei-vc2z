@@ -77,6 +77,19 @@ class AnalysisInput(Input):
     lot: Code
 
 
+class RecheckInput(Input):
+    lot: Code
+    match: Code | None = None
+    target_open_minutes: int | None = Field(default=None, ge=15, le=160)
+    target_humidity_pct: int | None = Field(default=None, ge=20, le=95)
+
+    @model_validator(mode="after")
+    def standalone_needs_targets(self):
+        if self.match is None and (self.target_open_minutes is None or self.target_humidity_pct is None):
+            raise ValueError("A standalone recheck requires target opening minutes and humidity")
+        return self
+
+
 class AllocationInput(Input):
     can_code: Code
     prediction_job: int = Field(gt=0)

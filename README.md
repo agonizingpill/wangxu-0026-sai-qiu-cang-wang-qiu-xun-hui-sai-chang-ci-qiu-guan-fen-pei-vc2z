@@ -21,6 +21,17 @@
 
 seed 预置三场地、三批号、罐封证书以及正常和塌软两组回弹校样。场次、见证和更换由 API 写入。
 
+## 下一站逐罐复核
+
+上一站六只留样罐共用一只批次高斯过程，18 组读数落到 135–151 cm 内部区间外：整池回归把低回弹罐估高、高回弹罐估低。新流程给每只留样罐单独拟合一只固定核高斯过程，只用该罐自己的读数，逐罐判定 ±1.96σ 区间是否完整落在 135–151 cm 内，不再把高低罐拉向批次均值。
+
+- `POST /lot-rechecks` 入队一次复核：带 `match` 时取该场次的开封时长与湿度；不带 `match` 时必须给 `target_open_minutes`、`target_humidity_pct`，用于无场次的整罐复核记录。
+- 六只留样罐逐只出证据，至少五只落在各自区间内（且至少六只受检）才 `qualified`；读数不足、目标超出该罐实验覆盖、区间越界分别记为 `insufficient_readings`、`outside_coverage`、`outside_interval`，缺罐按失败计入而不是剔除。
+- 同一 `match + lot` 一旦有复核在跑，旧资格立即失效，旧 GP 链路也不能再发罐；复核完成后追加一条新资格，历史行标记 `superseded` 保留不删。已签领的 `can_allocations` 不受影响。
+- `GET /candidate-lots?surface=hard&transfer_minutes=120&deadline_minutes=90` 按"复核合格、是否在手、是否整罐复核"排序候选批，并标记邻站调货（120 分钟）能否赶上 90 分钟窗口。
+- `GET /matches/{code}/lot-qualifications` 按场次回读每条资格所用的逐罐证据、证据哈希、目标条件和该批实际发出的罐；`GET /ball-lots/{lot}/rechecks` 读批次全部复核历史。
+- 600 条落球、40 只罐的复核在 `python -m scripts.benchmark_recheck` 下 p95 远低于 4 秒、峰值内存低于 512 MiB；`python -m scripts.seed_rechecks` 可单独补装候选批的整罐复核记录。
+
 ## 启动
 
 ```sh
@@ -48,6 +59,8 @@ docker compose exec -T backend python -m scripts.seed_demo
 ## 模型
 
 至少三只抽样罐和 12 条固定落高读数，为开罐累计分钟及相对湿度拟合标准化特征。固定 RBF 与白噪声核训练高斯过程，求该场次的回弹均值与标准差。均值的 ±1.96 个模型标准差完整落在内部区间才建议领用。缺失试验、变量不独立或超过观测范围时保留拒绝，清晰区分物理开封证和批次模型。新增弹跳证据会使旧资格失效，保留该作业历史。
+
+逐罐复核（`domain/can_recheck.py`）不复用整池模型：每只留样罐单独训练一只同样固定核的高斯过程，独立给出均值、标准差和区间，低回弹与高回弹罐各自保留自己的水平。批次结论只做 5-of-6 计数，不用任何跨罐均值或收缩；读数少于 4 条的罐给不出自己的模型，按失败计数。复核编排、并发失效与候选批排序在 `domain/recheck_jobs.py`，路由在 `domain/recheck_routes.py`，表结构见迁移 040。
 
 `backend/domain/` 包含仓库、实验、赛事和现场消费，`backend/migrations/` 建领域记录。场地面、罐类别和换球原因在 `domain/contracts.py` 定义，对应迁移 010 和 030。MIT License，见 [LICENSE](LICENSE)。
 

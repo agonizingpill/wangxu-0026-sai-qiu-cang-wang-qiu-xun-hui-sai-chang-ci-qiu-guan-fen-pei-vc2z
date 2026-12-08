@@ -4,6 +4,7 @@ from core.jobs import enqueue
 from domain.bounce_lab import lot_observations
 from domain.bounce_predictor import evidence_sha, simulate
 from domain.match_calendar import get
+from domain import recheck_jobs
 from domain.warehouse import lot
 
 
@@ -27,6 +28,8 @@ def assess(conn, code, lot_code):
 
 
 def verify_job(conn, job_id, match, lot_code):
+    # A concurrent per-can recheck freezes can issuing on the legacy flow too.
+    recheck_jobs.ensure_no_running_recheck(conn, match, lot_code)
     job = conn.execute("SELECT kind,status,result FROM jobs WHERE id=%s", (job_id,)).fetchone()
     if not job or job["kind"] != "qualify_match_lot" or job["status"] != "succeeded":
         raise DomainError(409, "Finish a bounce qualification before issuing a match can")
